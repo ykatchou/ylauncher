@@ -1,12 +1,9 @@
 package com.ykatchou.ylauncher.ui.hal
 
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOut
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -15,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +27,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+
+private const val GLOW_MIN = 0.15f
+private const val GLOW_MAX = 0.45f
+private const val GLOW_REST = 0.3f
+private const val GLOW_PULSES = 3
 
 @Composable
 fun HalButton(
@@ -40,16 +46,20 @@ fun HalButton(
 ) {
     var isPressed by remember { mutableStateOf(false) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "hal_glow")
-    val glowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.15f,
-        targetValue = 0.45f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = EaseInOut),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "glow_alpha",
-    )
+    // A few pulses on each return to the home screen, then a steady glow. An endless
+    // animation would redraw every frame and keep the CPU and display busy while idle.
+    val glowAlpha = remember { Animatable(GLOW_REST) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val pulse = tween<Float>(durationMillis = 2200, easing = EaseInOut)
+            repeat(GLOW_PULSES) {
+                glowAlpha.animateTo(GLOW_MAX, pulse)
+                glowAlpha.animateTo(GLOW_MIN, pulse)
+            }
+            glowAlpha.animateTo(GLOW_REST, pulse)
+        }
+    }
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 1.1f else 1f,
@@ -66,11 +76,11 @@ fun HalButton(
             .drawBehind {
                 // Subtle ambient glow behind the icon
                 drawCircle(
-                    color = glowColor.copy(alpha = glowAlpha * 0.4f),
+                    color = glowColor.copy(alpha = glowAlpha.value * 0.4f),
                     radius = size.minDimension / 2 * 1.35f,
                 )
                 drawCircle(
-                    color = glowColor.copy(alpha = glowAlpha * 0.15f),
+                    color = glowColor.copy(alpha = glowAlpha.value * 0.15f),
                     radius = size.minDimension / 2 * 1.6f,
                 )
             }
